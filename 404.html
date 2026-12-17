@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html lang="lo"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>KhaiDee ຂາຍດີ</title>
+<script>
+// A shared link like /p/33.html or /s/<id>.html whose page hasn't been generated yet
+// (brand-new product) still lands the person inside the app.
+(function(){
+  var m = location.pathname.match(/\/(p|s)\/([^\/]+)\.html$/);
+  var base = location.origin + '/';
+  if(m){ location.replace(base + '?' + (m[1]==='p' ? 'product' : 'shop') + '=' + encodeURIComponent(m[2])); }
+  else { location.replace(base); }
+})();
+</script></head><body></body></html>
