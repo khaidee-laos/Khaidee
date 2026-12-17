@@ -600,6 +600,7 @@ nav.bottom .icon{font-size:19px;}
         <button data-lang="lo" class="active">ລາວ</button>
         <button data-lang="th">ไทย</button>
         <button data-lang="en">EN</button>
+        <button data-lang="zh">中文</button>
       </div>
     </div>
     <div class="searchbar">
@@ -978,7 +979,10 @@ const I18N = {
     product_detail:'รายละเอียดสินค้า', checkout:'ยืนยันการสั่งซื้อ', wallet:'กระเป๋าเงิน', address:'ที่อยู่จัดส่ง'},
   en:{tagline:'Sell well, shop easy', search_ph:'Search products...', banner_title:'🔥 Daily Promotions', banner_sub:'Order now, delivered across Laos',
     nav_home:'Home', nav_cat:'Categories', nav_cart:'Cart', nav_orders:'Orders', nav_account:'Account',
-    product_detail:'Product Detail', checkout:'Checkout', wallet:'Wallet', address:'Shipping Address'}
+    product_detail:'Product Detail', checkout:'Checkout', wallet:'Wallet', address:'Shipping Address'},
+  zh:{tagline:'热销好物，轻松购买', search_ph:'搜索商品...', banner_title:'🔥 每日促销', banner_sub:'立即下单，配送全老挝',
+    nav_home:'首页', nav_cat:'分类', nav_cart:'购物车', nav_orders:'订单', nav_account:'账户',
+    product_detail:'商品详情', checkout:'确认订单', wallet:'钱包', address:'收货地址'}
 };
 let LANG = 'lo';
 function applyI18n(){
@@ -994,6 +998,7 @@ function applyI18n(){
 function nameFor(obj){ // pick localized name from a product/category row
   if(LANG==='th' && obj.name_th) return obj.name_th;
   if(LANG==='en' && obj.name_en) return obj.name_en;
+  if(LANG==='zh') return obj.name_zh || obj.name_en || obj.name_lo; // no Chinese name yet -> fall back to English, then Lao
   return obj.name_lo;
 }
 // Static order/shipping/return terms shown in the Buy Options sheet (fills the space next to
@@ -1017,6 +1022,12 @@ const BO_TERMS = {
     {ic:'🔄', t:'Exchange/return accepted within 7 days (item must be unused and complete)'},
     {ic:'✅', t:'Please check the item with the delivery staff before accepting (cash-on-delivery orders)'},
     {ic:'📞', t:'Message the shop directly in chat for any questions about the item or your order'}
+  ]},
+  zh:{title:'订购条款', items:[
+    {ic:'📦', t:'老挝全国配送，确认订单后最快 2-5 天送达'},
+    {ic:'🔄', t:'7 天内可换货/退货（商品须未使用且配件齐全）'},
+    {ic:'✅', t:'货到付款订单，请在收货前当面向配送员检查商品'},
+    {ic:'📞', t:'如对商品或订单有疑问，可直接通过聊天联系商家'}
   ]}
 };
 function boTermsHtml(){
@@ -1027,6 +1038,7 @@ function boTermsHtml(){
 }
 function setLang(lang){
   LANG = lang;
+  document.documentElement.lang = lang;
   document.querySelectorAll('.lang-switch button').forEach(x=>x.classList.toggle('active', x.dataset.lang===lang));
   applyI18n(); renderProducts();
 }
@@ -1561,7 +1573,7 @@ function renderProducts(){
   let list = STATE.products;
   if(STATE.activeCategory) list = list.filter(p=>p.category_id===STATE.activeCategory);
   const q = (document.getElementById('searchInput').value||'').trim().toLowerCase();
-  if(q) list = list.filter(p=> (p.name_lo||'').toLowerCase().includes(q) || (p.name_th||'').toLowerCase().includes(q) || (p.name_en||'').toLowerCase().includes(q));
+  if(q) list = list.filter(p=> (p.name_lo||'').toLowerCase().includes(q) || (p.name_th||'').toLowerCase().includes(q) || (p.name_en||'').toLowerCase().includes(q) || (p.name_zh||'').toLowerCase().includes(q));
   const html = !list.length ? '<div class="empty">ບໍ່ພົບສິນຄ້າ 🔍</div>' : list.map(p=>{
     const oos = isProductOutOfStock(p);
     return `
@@ -1664,7 +1676,7 @@ async function openProduct(id){
     detailVariants = vg.variants || [];
   }catch(e){ console.warn('product_variants_get failed', e); }
   try{
-    const vals = await sbSelect('product_attribute_values', `product_id=eq.${id}&select=value,category_attributes(name_lo,name_th,name_en)`);
+    const vals = await sbSelect('product_attribute_values', `product_id=eq.${id}&select=value,category_attributes(name_lo,name_th,name_en,name_zh)`);
     detailSpecs = vals.filter(v=>v.category_attributes && String(v.value||'').trim()!=='').map(v=>({label: nameFor(v.category_attributes), value: v.value}));
   }catch(e){ console.warn('product_attribute_values failed', e); }
   await checkReviewEligibility(id);
@@ -4519,6 +4531,7 @@ function openSettings(){
         <button onclick="setLang('lo'); openSettings();" class="${LANG==='lo'?'active':''}">ລາວ</button>
         <button onclick="setLang('th'); openSettings();" class="${LANG==='th'?'active':''}">ไทย</button>
         <button onclick="setLang('en'); openSettings();" class="${LANG==='en'?'active':''}">EN</button>
+        <button onclick="setLang('zh'); openSettings();" class="${LANG==='zh'?'active':''}">中文</button>
       </div>
     </div>
     <div style="background:#fff; border-radius:14px; overflow:hidden; box-shadow:var(--shadow); margin:14px 0;">
