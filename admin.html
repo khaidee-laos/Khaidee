@@ -1279,6 +1279,7 @@ async function adminEditProduct(id){
     <div class="field"><label>ຊື່ (ລາວ)</label><input id="pNameLo" value="${p.name_lo||''}"></div>
     <div class="field"><label>ຊື່ (ໄທ)</label><input id="pNameTh" value="${p.name_th||''}"></div>
     <div class="field"><label>ຊື່ (English)</label><input id="pNameEn" value="${p.name_en||''}"></div>
+    <div class="field"><label>ຊື່ (中文 / ຈີນ)</label><input id="pNameZh" value="${p.name_zh||''}"></div>
     <div class="field">
       <label>ຄຳອະທິບາຍ</label>
       <textarea id="pDesc" rows="4">${p.description||''}</textarea>
@@ -1359,7 +1360,7 @@ async function adminEditProduct(id){
         id: id||undefined, category_id: Number(document.getElementById('pCat').value),
         seller_id: document.getElementById('pSeller').value || null,
         name_lo: document.getElementById('pNameLo').value, name_th: document.getElementById('pNameTh').value,
-        name_en: document.getElementById('pNameEn').value, description: document.getElementById('pDesc').value,
+        name_en: document.getElementById('pNameEn').value, name_zh: document.getElementById('pNameZh').value, description: document.getElementById('pDesc').value,
         price: Number(document.getElementById('pPrice').value), compare_price: Number(document.getElementById('pCompare').value)||null,
         stock: Number(document.getElementById('pStock').value),
         weight_kg: Number(document.getElementById('pWeight').value)||1,
@@ -1474,6 +1475,7 @@ function adminEditCategory(id){
     <div class="field"><label>ຊື່ (ລາວ)</label><input id="cNameLo" value="${c.name_lo||''}"></div>
     <div class="field"><label>ຊື່ (ໄທ)</label><input id="cNameTh" value="${c.name_th||''}"></div>
     <div class="field"><label>ຊື່ (English)</label><input id="cNameEn" value="${c.name_en||''}"></div>
+    <div class="field"><label>ຊື່ (中文 / ຈີນ)</label><input id="cNameZh" value="${c.name_zh||''}"></div>
     <div class="field"><label>ລຳດັບ</label><input type="number" id="cSort" value="${c.sort_order||0}"></div>
     <button class="btn btn-primary" id="cSaveBtn">ບັນທຶກ</button>
   </div></div>`;
@@ -1497,7 +1499,7 @@ function adminEditCategory(id){
       await sbRPC('admin_upsert_category', {p_password:STATE.adminPassword, p_category:{
         id:id||undefined, icon:document.getElementById('cIcon').value, icon_url: removeIcon ? null : pendingIconUrl,
         name_lo:document.getElementById('cNameLo').value,
-        name_th:document.getElementById('cNameTh').value, name_en:document.getElementById('cNameEn').value,
+        name_th:document.getElementById('cNameTh').value, name_en:document.getElementById('cNameEn').value, name_zh:document.getElementById('cNameZh').value,
         sort_order:Number(document.getElementById('cSort').value)
       }});
       overlay.remove(); renderAdminCategories();

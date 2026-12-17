@@ -7,6 +7,18 @@
 <title>KhaiDee ຂາຍດີ — ຊື້ຂາຍອອນລາຍ</title>
 <meta name="theme-color" content="#2C5AA0">
 <meta name="description" content="KhaiDee ຂາຍດີ — ຊື້ງ່າຍ ໄດ້ໄວ ສົ່ງທົ່ວ ສປປ ລາວ">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="KhaiDee ຂາຍດີ">
+<meta property="og:title" content="KhaiDee ຂາຍດີ — ຊື້ຂາຍອອນລາຍ">
+<meta property="og:description" content="KhaiDee ຂາຍດີ — ຊື້ງ່າຍ ໄດ້ໄວ ສົ່ງທົ່ວ ສປປ ລາວ">
+<meta property="og:url" content="https://khaidee-laos.github.io/">
+<meta property="og:image" content="https://khaidee-laos.github.io/og-image.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="KhaiDee ຂາຍດີ — ຊື້ຂາຍອອນລາຍ">
+<meta name="twitter:description" content="KhaiDee ຂາຍດີ — ຊື້ງ່າຍ ໄດ້ໄວ ສົ່ງທົ່ວ ສປປ ລາວ">
+<meta name="twitter:image" content="https://khaidee-laos.github.io/og-image.png">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
@@ -1779,6 +1791,12 @@ function paintProductDetail(id){
 let CURRENT_SHARE = null;
 function shareBaseUrl(){ return location.origin + location.pathname; }
 function buildShareUrl(type, id){
+  // On the live site, share the static preview page (p/<id>.html or s/<id>.html) — it carries
+  // Open Graph tags with that item's own photo/name/price and then redirects into the app.
+  if(/^https?:$/.test(location.protocol) && (type==='product' || type==='shop')){
+    const dir = location.origin + location.pathname.replace(/[^\/]*$/, '');
+    return dir + (type==='product' ? 'p/' : 's/') + encodeURIComponent(id) + '.html';
+  }
   const u = new URL(shareBaseUrl());
   u.searchParams.set(type, id);
   return u.toString();
