@@ -1750,7 +1750,7 @@ function openSellerApplicationDetail(id){
       ${s.status==='approved' ? `<button onclick="adminToggleSellerVerified('${s.id}', ${!s.is_verified})" style="color:var(--gold);">${s.is_verified?'✖️ ຖອນການຢືນຢັນ':'🏆 ຢືນຢັນຮ້ານ (ຂາຍດີ)'}</button>` : ''}
       <button onclick="adminDeleteSeller('${s.id}')" style="color:var(--danger);">🗑️ ລຶບຮ້ານ</button>
     </div>
-    <div class="hint" style="margin-top:14px; word-break:break-all;">💰 Wallet (ຖອນໄດ້): <b>${fmtMoney(s.wallet_balance||0)}</b> • 💵 ເງິນສົດ COD ທີ່ເກັບໄປແລ້ວ: <b>${fmtMoney(s.cod_cash_collected||0)}</b></div>
+    <div class="hint" style="margin-top:14px; word-break:break-all;">💰 Wallet (ຖອນໄດ້): <b>${fmtMoney(s.wallet_balance||0)}</b></div>
   </div></div>`;
   document.body.appendChild(overlay);
   overlay.querySelector('[data-close]').onclick=()=>overlay.remove();
@@ -2132,7 +2132,6 @@ const FINANCE_CAT_META = {
 };
 const FINANCE_CATEGORIES = [
   {key:null, ico:'📒', lbl:'ທັງໝົດ'},
-  {key:'seller_cod', ico:'💵', lbl:'COD ຮ້ານຄ້າ'},
   {key:'customer_transfer', ico:'📷', lbl:'ລູກຄ້າສະແກນ'},
   {key:'customer_topup', ico:'👛', lbl:'ລູກຄ້າເຕີມເງິນ'},
   {key:'seller_topup', ico:'➕', lbl:'ຮ້ານຄ້າເຕີມເງິນ'},
@@ -2153,7 +2152,6 @@ async function renderAdminFinance(){
     </button>`).join('');
   body.innerHTML = `
     <div class="stat-grid">
-      <div class="stat-card"><div class="n">${fmtMoney(summary.seller_cod||0)}</div><div class="l">💵 COD ຮ້ານຄ້າເກັບເອງ</div></div>
       <div class="stat-card"><div class="n">${fmtMoney(summary.customer_transfer||0)}</div><div class="l">📷 ລູກຄ້າສະແກນໂອນ</div></div>
       <div class="stat-card"><div class="n">${fmtMoney(summary.customer_topup||0)}</div><div class="l">👛 ລູກຄ້າເຕີມເງິນ</div></div>
       <div class="stat-card"><div class="n">${fmtMoney(summary.seller_topup||0)}</div><div class="l">➕ ຮ້ານຄ້າເຕີມເງິນ</div></div>
@@ -2201,6 +2199,12 @@ function adminEditCarrier(id){
     <div class="field"><label>ຊື່ບໍລິສັດ</label><input id="shName" value="${c.name||''}"></div>
     <div class="field"><label>ຄ່າຂົນສົ່ງພື້ນຖານ</label><input type="number" id="shFee" value="${c.base_fee||0}"></div>
     <div class="field"><label>ຈຳນວນມື້ຂົນສົ່ງໂດຍສະເລ່ຍ (ໃຊ້ຄາດຄະເນມື້ຮອດ)</label><input type="number" id="shDays" min="1" value="${c.avg_delivery_days||3}"></div>
+    <div class="field"><label>ລະຫັດຂົນສົ່ງ (ຕົວພິມນ້ອຍ ໃຊ້ຈັບຄູ່ກັບການສະແກນບິນ ເຊັ່ນ anousith, hal, mixay)</label><input id="shCode" value="${c.code||''}"></div>
+    <div class="field"><label>ເວັບໄຊທ໌ຂົນສົ່ງ (ໃຊ້ເປັນລິ້ງສຳຮອງ)</label><input id="shWeb" value="${c.website_url||''}" placeholder="https://..."></div>
+    <div class="field"><label>ລິ້ງຕິດຕາມພັດສະດຸ (ໃສ່ {tracking_no} ບ່ອນເລກບິນ) — ຖ້າມີ</label><input id="shTpl" value="${c.tracking_url_template||''}" placeholder="https://.../track?no={tracking_no}"></div>
+    <div class="field"><label>Android package ຂອງແອັບ (ເຊັ່ນ com.mixay.express.app) — ໃຫ້ປຸ່ມເດັ້ງເຂົ້າແອັບໄດ້</label><input id="shPkg" value="${c.app_android_package||''}"></div>
+    <div class="field"><label>ລິ້ງ Google Play</label><input id="shPlay" value="${c.app_android_url||''}" placeholder="https://play.google.com/store/apps/details?id=..."></div>
+    <div class="field"><label>ລິ້ງ App Store (iPhone)</label><input id="shIos" value="${c.app_ios_url||''}" placeholder="https://apps.apple.com/app/id..."></div>
     <button class="btn btn-primary" id="shSave">ບັນທຶກ</button>
   </div></div>`;
   document.body.appendChild(overlay);
@@ -2209,7 +2213,10 @@ function adminEditCarrier(id){
     await sbRPC('admin_upsert_carrier', {p_password:STATE.adminPassword, p_carrier:{
       id:id||undefined, logo:document.getElementById('shIcon').value, name:document.getElementById('shName').value,
       base_fee:Number(document.getElementById('shFee').value),
-      avg_delivery_days:Number(document.getElementById('shDays').value)||3}});
+      avg_delivery_days:Number(document.getElementById('shDays').value)||3,
+      code:document.getElementById('shCode').value.trim().toLowerCase(), website_url:document.getElementById('shWeb').value.trim(),
+      tracking_url_template:document.getElementById('shTpl').value.trim(), app_android_package:document.getElementById('shPkg').value.trim(),
+      app_android_url:document.getElementById('shPlay').value.trim(), app_ios_url:document.getElementById('shIos').value.trim()}});
     overlay.remove(); renderAdminCarriers();
   };
 }

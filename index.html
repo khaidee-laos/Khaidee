@@ -1020,13 +1020,13 @@ const BO_TERMS = {
   lo:{title:'ເງື່ອນໄຂການສັ່ງຊື້', items:[
     {ic:'📦', t:'ຈັດສົ່ງທົ່ວ ສປປ ລາວ ໄວທີ່ສຸດ 2-5 ວັນ ນັບຈາກຢືນຢັນອໍເດີ້'},
     {ic:'🔄', t:'ປ່ຽນ/ຄືນສິນຄ້າໄດ້ພາຍໃນ 7 ວັນ (ສິນຄ້າຕ້ອງບໍ່ຜ່ານການໃຊ້ງານ ແລະຄົບຊຸດ)'},
-    {ic:'✅', t:'ກະລຸນາກວດສອບສິນຄ້າຕໍ່ໜ້າພະນັກງານກ່ອນຮັບ (ສຳລັບອໍເດີ້ເກັບເງິນປາຍທາງ)'},
+    {ic:'✅', t:'ກະລຸນາກວດສອບສິນຄ້າກ່ອນກົດຢືນຢັນຮັບເຄື່ອງ'},
     {ic:'📞', t:'ຕິດຕໍ່ຮ້ານຄ້າໄດ້ໂດຍກົງຜ່ານແຊັດ ຫາກມີຄຳຖາມກ່ຽວກັບສິນຄ້າ ຫຼື ອໍເດີ້'}
   ]},
   th:{title:'เงื่อนไขการสั่งซื้อ', items:[
     {ic:'📦', t:'จัดส่งทั่ว สปป ลาว ไวสุด 2-5 วัน นับจากยืนยันออเดอร์'},
     {ic:'🔄', t:'เปลี่ยน/คืนสินค้าได้ภายใน 7 วัน (สินค้าต้องไม่ผ่านการใช้งานและครบชุด)'},
-    {ic:'✅', t:'กรุณาตรวจสอบสินค้าต่อหน้าพนักงานก่อนรับ (สำหรับออเดอร์เก็บเงินปลายทาง)'},
+    {ic:'✅', t:'กรุณาตรวจสอบสินค้าก่อนกดยืนยันรับสินค้า'},
     {ic:'📞', t:'ติดต่อร้านค้าได้โดยตรงผ่านแชท หากมีคำถามเกี่ยวกับสินค้าหรือออเดอร์'}
   ]},
   en:{title:'Order & Shipping Terms', items:[
@@ -2182,7 +2182,7 @@ function buyNow(id, qty, variant){
     buyNowItems = [buildCartLine(p, qty, variant)];
     buyNowMode = true;
     const savedAddrs = getSavedAddresses();
-    checkoutState = {address: savedAddrs[0] || null, carrier:STATE.carriers[0]||null, coupon:null, discount:0, freeShipping:false, couponSellerId:null, bankAccountId:null, couponAuto:false};
+    checkoutState = {address: savedAddrs[0] || null, carrier:null, coupon:null, discount:0, freeShipping:false, couponSellerId:null, bankAccountId:null, couponAuto:false};
     renderCheckout();
     openModal('modalCheckout');
     autoApplyProductCoupon().then(()=>{ if(checkoutState.coupon) renderCheckout(); });
@@ -2398,7 +2398,7 @@ function startCheckout(){
     // working off current numbers, not whatever was loaded when the app first opened.
     loadProducts().then(()=>{ if(!validateCartStockOrWarn()) renderCart(); });
     const savedAddrs = getSavedAddresses();
-    checkoutState = {address: savedAddrs[0] || null, carrier:STATE.carriers[0]||null, coupon:null, discount:0, freeShipping:false, couponSellerId:null, bankAccountId:null, couponAuto:false};
+    checkoutState = {address: savedAddrs[0] || null, carrier:null, coupon:null, discount:0, freeShipping:false, couponSellerId:null, bankAccountId:null, couponAuto:false};
     renderCheckout();
     openModal('modalCheckout');
     autoApplyProductCoupon().then(()=>{ if(checkoutState.coupon) renderCheckout(); });
@@ -2459,12 +2459,14 @@ function renderCheckout(){
         <div class="arrow">›</div>
       </div>
     </div>
-    <div class="field">
-      <label>🚚 ບໍລິສັດຂົນສົ່ງ (ສຳລັບຕິດຕາມພັດສະດຸ — ຄ່າສົ່ງຄິດຕາມນ້ຳໜັກ+ແຂວງດ້ານລຸ່ມ)</label>
-      ${STATE.carriers.map(c=>`
+    <div class="field" id="carrierPicker">
+      <label>🚚 ເລືອກຂົນສົ່ງ (ຂົນສົ່ງໃນລາວ) <span style="color:var(--danger);">*</span></label>
+      ${STATE.carriers.filter(c=>c.is_active!==false).map(c=>`
         <div class="optcard ${checkoutState.carrier&&checkoutState.carrier.id===c.id?'selected':''}" onclick="selectCarrier(${c.id})">
           <div class="ico">${c.logo}</div><div class="t">${c.name}<div class="hint" style="margin-top:2px;">ຄາດວ່າ ~${c.avg_delivery_days||3} ມື້</div></div>
-        </div>`).join('')}
+          <div class="arrow">${checkoutState.carrier&&checkoutState.carrier.id===c.id?'✔':''}</div>
+        </div>`).join('') || '<div class="hint">ຍັງບໍ່ມີຂົນສົ່ງ</div>'}
+      <div class="hint">ຄ່າສົ່ງຄິດຕາມນ້ຳໜັກ ແລະ ແຂວງ — ຮ້ານຈະສົ່ງຜ່ານຂົນສົ່ງທີ່ທ່ານເລືອກ</div>
     </div>
     <div class="field">
       <label>🎟️ ບັດສ່ວນຫຼຸດ</label>
@@ -2483,8 +2485,8 @@ function renderCheckout(){
     </div>
     <div class="field">
       <label>💳 ວິທີຊຳລະເງິນ</label>
-      <select id="paymentMethod">${PHAJAY_ENABLED?'<option value="qr">📱 ສະແກນ QR ຈ່າຍເງິນ (ຢືນຢັນທັນທີ)</option>':''}<option value="wallet">ກະເປົາເງິນ KhaiDee</option><option value="cod">ເກັບເງິນປາຍທາງ</option></select>
-      ${!PHAJAY_ENABLED?'<div class="hint" style="margin-top:4px;">📱 ຊຳລະຜ່ານ QR ອັດຕະໂນມັດ ປິດປັບປຸງຊົ່ວຄາວ — ກະລຸນາໃຊ້ກະເປົາເງິນ KhaiDee ຫຼື ເກັບເງິນປາຍທາງແທນ</div>':''}
+      <select id="paymentMethod">${PHAJAY_ENABLED?'<option value="qr">📱 ສະແກນ QR ຈ່າຍເງິນ (ຢືນຢັນທັນທີ)</option>':''}<option value="wallet">ກະເປົາເງິນ KhaiDee</option></select>
+      ${!PHAJAY_ENABLED?'<div class="hint" style="margin-top:4px;">📱 ຊຳລະຜ່ານ QR ອັດຕະໂນມັດ ປິດປັບປຸງຊົ່ວຄາວ — ກະລຸນາໃຊ້ກະເປົາເງິນ KhaiDee ແທນ</div>':''}
     </div>
     <div class="sumrow"><span>ລວມສິນຄ້າ</span><span>${fmtMoney(subtotal)}</span></div>
     ${shipRows}
@@ -2593,6 +2595,7 @@ function validateCartStockOrWarn(){
 }
 function proceedCheckout(){
   if(!checkoutState.address){ showToast('ກະລຸນາເພີ່ມທີ່ຢູ່ຈັດສົ່ງ'); return; }
+  if(!checkoutState.carrier){ showToast('ກະລຸນາເລືອກບໍລິສັດຂົນສົ່ງກ່ອນສັ່ງຊື້'); const el=document.getElementById('carrierPicker'); if(el) el.scrollIntoView({behavior:'smooth',block:'center'}); return; }
   if(!validateCartStockOrWarn()){ if(!buyNowMode){ renderCart(); } return; }
   const payment = document.getElementById('paymentMethod').value;
   const groups = groupCartBySeller();
@@ -2782,7 +2785,7 @@ async function submitOrder(payment){
     if(payment==='qr'){
       if(waTab) waTab.close(); // QR flow never redirects to WhatsApp — no reserved tab needed
       if(!checkoutState.bankAccountId){ showToast('ກະລຸນາເລືອກທະນາຄານກ່ອນ'); return; }
-      if(groups.length>1){ showToast('ກະຕ່າມີສິນຄ້າຈາກຫຼາຍຮ້ານ — QR ອັດຕະໂນມັດຮອງຮັບອໍເດີດຽວ ກະລຸນາເລືອກ "ກະເປົາເງິນ KhaiDee" ຫຼື "ເກັບເງິນປາຍທາງ" ແທນ'); return; }
+      if(groups.length>1){ showToast('ກະຕ່າມີສິນຄ້າຈາກຫຼາຍຮ້ານ — QR ອັດຕະໂນມັດຮອງຮັບອໍເດີດຽວ ກະລຸນາເລືອກ "ກະເປົາເງິນ KhaiDee" ແທນ'); return; }
     }
     if(btn){ btn.disabled = true; btn.textContent = 'ກຳລັງດຳເນີນການ...'; } // onGuard() above is what actually blocks repeat taps / double-charge
     try{
@@ -3090,9 +3093,6 @@ function paymentBreakdownHtml(o){
   let icon, label, sub, paidAmt, dueAmt, cls;
   if(o.status==='cancelled'){
     icon='✕'; label='ຍົກເລີກຄຳສັ່ງຊື້'; sub=''; paidAmt=0; dueAmt=0; cls='cancelled';
-  }else if(pm==='cod'){
-    if(o.status==='delivered'){ icon='✅'; label='ຊຳລະຄົບຖ້ວນແລ້ວ'; sub='ຮັບເງິນສົດປາຍທາງ'; paidAmt=total; dueAmt=0; cls='ok'; }
-    else{ icon='💵'; label='ຊຳລະຕອນຮັບເຄື່ອງ'; sub='ເກັບເງິນປາຍທາງ (COD) — ຍັງບໍ່ໄດ້ຊຳລະ'; paidAmt=0; dueAmt=total; cls='pending'; }
   }else if(pm==='transfer'){
     if(o.status==='pending_verification'){ icon='⏳'; label='ລໍຖ້າແອດມິນກວດສອບການໂອນ'; sub='ໄດ້ຮັບສະລິບໂອນເງິນແລ້ວ — ຈະຢືນຢັນໄວໆນີ້'; paidAmt=0; dueAmt=total; cls='pending'; }
     else{ icon='✅'; label='ຢືນຢັນການໂອນເງິນແລ້ວ'; sub='ຊຳລະຄົບຖ້ວນ'; paidAmt=total; dueAmt=0; cls='ok'; }
@@ -3235,10 +3235,40 @@ const ORDER_STATUS_STEPS = [
 // is misleading and reads like the order is stuck waiting on payment before it can be packed.
 // For COD orders only, swap that one step's icon/label to "collect on delivery" instead — the
 // step key/position stays the same so the done/undone highlighting logic below is untouched.
-function orderStatusStepsFor(order){
-  if(order.payment_method !== 'cod') return ORDER_STATUS_STEPS;
-  return ORDER_STATUS_STEPS.map(s => s.key==='paid' ? {key:'paid', ico:'💵', lbl:'ເກັບເງິນປາຍທາງ'} : s);
+function orderStatusStepsFor(order){ return ORDER_STATUS_STEPS; }
+
+/* ---------- Carrier app / tracking helpers ---------- */
+function isAndroidUA(){ return /Android/i.test(navigator.userAgent); }
+function isIosUA(){ return /iPhone|iPad|iPod/i.test(navigator.userAgent); }
+// One tap: Android -> opens the carrier app if installed (else its Play Store page / website);
+// iPhone -> carrier's App Store page (shows "Open" if installed); otherwise carrier website/tracking link.
+function carrierAppHref(info, trackingUrl){
+  info = info || {};
+  const web = trackingUrl || info.website_url || '';
+  if(isAndroidUA() && info.app_android_package){
+    const fb = encodeURIComponent(info.app_android_url || web || 'https://play.google.com/store/apps/details?id='+info.app_android_package);
+    return `intent://#Intent;package=${info.app_android_package};S.browser_fallback_url=${fb};end`;
+  }
+  if(isAndroidUA() && info.app_android_url) return info.app_android_url;
+  if(isIosUA() && info.app_ios_url) return info.app_ios_url;
+  return web || info.app_android_url || info.app_ios_url || '';
 }
+function copyTrackingNo(no){
+  const done=()=>showToast('ກ໋ອບປີ້ເລກບິນແລ້ວ — ວາງໃນແອັບຂົນສົ່ງໄດ້ເລີຍ');
+  if(navigator.clipboard&&navigator.clipboard.writeText){ navigator.clipboard.writeText(no).then(done).catch(done); } else done();
+}
+function carrierTrackingBoxHtml(o){
+  if(!o.tracking_no && !o.tracking_url && !o.bill_image_url) return '';
+  const info = o.carrier_info || {};
+  const href = carrierAppHref(info, o.tracking_url);
+  return `<div style="background:var(--cream); border:1.5px solid var(--gold); border-radius:12px; padding:12px; margin-top:12px;">
+    <div style="font-weight:800; font-size:13px;">🚚 ${o.carrier_name||info.name||'ຂົນສົ່ງ'}</div>
+    ${o.tracking_no ? `<div style="display:flex; align-items:center; gap:8px; margin-top:8px;"><div style="flex:1; font-size:17px; font-weight:800; letter-spacing:.5px; word-break:break-all;">${o.tracking_no}</div><button type="button" class="btn btn-ghost btn-sm" style="width:auto;" onclick="copyTrackingNo('${o.tracking_no}')">📋 ກ໋ອບປີ້</button></div>` : ''}
+    ${o.bill_image_url ? `<img src="${o.bill_image_url}" onclick="window.open('${o.bill_image_url}','_blank')" style="width:100%; max-height:220px; object-fit:contain; background:#fff; border-radius:10px; margin-top:10px; border:1px solid var(--line); cursor:pointer;">` : ''}
+    ${href ? `<a href="${href}" ${href.startsWith('intent:')?'':'target="_blank" rel="noopener"'} class="btn btn-primary" style="display:block; text-align:center; text-decoration:none; margin-top:10px;">📲 ເປີດແອັບ ${info.name||o.carrier_name||'ຂົນສົ່ງ'} ຕິດຕາມພັດສະດຸ</a>` : ''}
+  </div>`;
+}
+
 // Rule-based ETA: order date + that carrier's average delivery days (set once per carrier
 // in the admin panel). This is NOT live GPS tracking — Lao couriers don't expose that via any
 // public API today — it's the same "estimated to arrive by ..." approach Shopee/Lazada use for
@@ -3303,7 +3333,7 @@ async function openOrderDetail(orderId){
         <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:6px;">
           ${o.fulfillment_steps.map(s=>`<div style="text-align:center;"><img src="${s.photo_url}" onclick="window.open('${s.photo_url}','_blank')" style="width:100%; aspect-ratio:1; object-fit:cover; border-radius:8px; cursor:pointer; border:1px solid var(--line);"><div class="hint" style="margin-top:2px; font-size:10.5px;">${s.label||''}</div></div>`).join('')}
         </div>` : ''}
-        ${o.tracking_url ? `<a href="${o.tracking_url}" target="_blank" class="btn btn-ghost btn-sm" style="display:block; text-align:center; text-decoration:none; margin-top:10px;">🔗 ຕິດຕາມພັດສະດຸກັບຂົນສົ່ງ</a>` : ''}
+        ${carrierTrackingBoxHtml(o)}
         ${(o.receipt_photo_url) ? `
         <h4 style="font-size:13px; margin:14px 0 4px;">📷 ຫຼັກຖານການຮັບເຄື່ອງ (ຈາກທ່ານ)</h4>
         <div style="display:flex; gap:8px;">

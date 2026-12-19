@@ -1030,12 +1030,12 @@ const STATUS_LABEL = {pending:'ລໍຖ້າແພັກ', confirmed:'ແພ�
 // Real Lao courier companies with a base tracking/branch-lookup URL, so the seller can just pick
 // a name from a dropdown instead of hunting the courier's website themselves. "ອື່ນໆ" (other) falls
 // back to a free-text carrier name + manual tracking link, for couriers not in this short list.
-const CARRIER_PRESETS = [
-  {name:'HAL Express', url:'https://www.halexpress.la/'},
-  {name:'Anousith Express', url:'https://anousith.express/'},
-  {name:'ໄປສະນີລາວ (Lao Post / EMS)', url:'http://www.laopost.com.la/'},
-  {name:'ອື່ນໆ (ລະບຸເອງ)', url:''}
-];
+let CARRIERS = [];
+async function ensureCarriers(){
+  if(CARRIERS.length) return CARRIERS;
+  try{ CARRIERS = (await sbSelect('shipping_carriers','select=*&is_active=eq.true&order=sort_order.asc')); }catch(e){ CARRIERS = []; }
+  return CARRIERS;
+}
 // True when this order item is safe for the seller to start packing/shipping: the backend
 // (seller_order_items_list) computes this from the parent order's real payment status —
 // COD orders are always allowed; qr/wallet/transfer orders need order.status to have moved past
@@ -1074,9 +1074,7 @@ function orderItemCard(i){
           <div class="top"><span class="title">#${i.order_number}</span><span class="status-pill status-${i.seller_status}">${STATUS_LABEL[i.seller_status]||i.seller_status}</span></div>
           <div class="hint">${new Date(i.order_created_at).toLocaleString('lo-LA')}</div>
           <div style="margin-top:6px;">
-            ${i.payment_method==='cod'
-              ? `<span style="display:inline-block; background:#FFF0DC; color:#A15C00; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">🏠 ເກັບເງິນປາຍທາງ (COD) — ຮັບເງິນສົດຈາກລູກຄ້າເອງ</span>`
-              : (i.payment_confirmed
+            ${(i.payment_confirmed
                 ? `<span style="display:inline-block; background:#E3F5E7; color:#1B7A3D; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">✅ ຈ່າຍເງິນແລ້ວ (QR/Wallet) — ຍອດຈະເຂົ້າ Wallet ຫລັງລູກຄ້າຢືນຢັນຮັບເຄື່ອງ</span>`
                 : `<span style="display:inline-block; background:#F2E9E9; color:var(--ink-soft); font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">⏳ ລໍຖ້າລູກຄ້າຊຳລະເງິນ</span>`)}
           </div>
@@ -1180,6 +1178,7 @@ function showSellerWaFallback(link){
 }
 /* ---- 3-step packing / shipping photo flow ---- */
 async function openShipmentSheet(itemId){
+  await ensureCarriers();
   let item;
   try{ item = await sbRPC('seller_order_item_get', {p_seller_id: STATE.seller.id, p_order_item_id: itemId}); }
   catch(e){ showToast('ໂຫລດຂໍ້ມູນບໍ່ສຳເລັດ'); return; }
@@ -1189,35 +1188,6 @@ async function openShipmentSheet(itemId){
       <div style="font-weight:700; font-size:13px; margin-bottom:6px;">${url?'✅':'⬜'} ຂັ້ນຕອນ ${n}: ${label}</div>
       ${url?`<img src="${url}" style="width:100%; max-width:200px; border-radius:8px; margin-bottom:8px;">`:''}
       <input type="file" accept="image/*" capture="environment" id="shipStep${n}File">
-      ${n===2?`
-      <div class="field" style="margin-top:8px; margin-bottom:0;">
-        <label>ບໍລິສັດຂົນສົ່ງ</label>
-        <select id="shipCarrierSelect" onchange="onCarrierPresetChange(true)">
-          ${(()=>{
-            // If a carrier_name was already saved but doesn't exactly match any of the 3 named
-            // presets (e.g. it was typed in via "ອື່ນໆ" as a custom name), NONE of the <option>
-            // tags below get the `selected` attribute — and a <select> with no option marked
-            // selected silently defaults to showing its FIRST option (HAL Express / "ຮຸ່ງອາລຸນ").
-            // That's the exact bug reported: reopening the sheet visually shows "ຮຸ່ງອາລຸນ" stuck
-            // in the dropdown (and onCarrierPresetChange() then happily "confirms" that wrong
-            // pick), even though the real saved carrier was something else entirely. Explicitly
-            // selecting "ອື່ນໆ" in that case keeps the dropdown honest about what's actually saved.
-            const isKnownPreset = CARRIER_PRESETS.some(c => c.name.indexOf('ອື່ນໆ')!==0 && c.name===item.carrier_name);
-            return CARRIER_PRESETS.map(c=>{
-              const isOtherOpt = c.name.indexOf('ອື່ນໆ')===0;
-              const sel = isOtherOpt ? (item.carrier_name && !isKnownPreset ? 'selected' : '') : (item.carrier_name===c.name?'selected':'');
-              return `<option value="${c.name}" data-url="${c.url}" ${sel}>${c.name}</option>`;
-            }).join('');
-          })()}
-        </select>
-      </div>
-      <div class="row2" style="margin-top:8px;">
-        <div class="field" style="margin-bottom:0;" id="shipCarrierCustomWrap">
-          <label>ຊື່ຂົນສົ່ງ (ຖ້າ "ອື່ນໆ")</label><input id="shipCarrierName" value="${item.carrier_name||''}" placeholder="ເຊັ່ນ: ຂົນສົ່ງ A">
-        </div>
-        <div class="field" style="margin-bottom:0;"><label>ລິ້ງຕິດຕາມພັດສະດຸ</label><input id="shipTrackingUrl" value="${item.tracking_url||''}" placeholder="https://..."></div>
-      </div>
-      <div class="hint" style="margin-top:4px;">ເລືອກຂົນສົ່ງຈາກລາຍການ ລິ້ງເວັບໄຊທ໌ຈະຖືກໃສ່ໃຫ້ອັດຕະໂນມັດ ບໍ່ຕ້ອງໄປຄົ້ນຫາເອງ</div>`:''}
       ${n===3?`
       <div class="row2" style="margin-top:8px;">
         <div class="field" style="margin-bottom:0;"><label>ຄາດວ່າຈະຮອດພາຍໃນ (ມື້)</label>
@@ -1233,9 +1203,7 @@ async function openShipmentSheet(itemId){
   // they've already been paid (QR/Wallet) or still need to collect cash on delivery (COD) —
   // mirrors the payment badge already used in the orders list, plus qty/price/total.
   const orderTotal = (Number(item.price)||0) * (Number(item.qty)||1);
-  const paymentBadge = item.payment_method==='cod'
-    ? `<span style="display:inline-block; background:#FFF0DC; color:#A15C00; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">🏠 ເກັບເງິນປາຍທາງ (COD) — ຍັງບໍ່ໄດ້ຈ່າຍ, ຕ້ອງເກັບເງິນສົດ ${fmtMoney(orderTotal)} ຈາກລູກຄ້າຕອນສົ່ງ</span>`
-    : (item.payment_confirmed
+  const paymentBadge = (item.payment_confirmed
       ? `<span style="display:inline-block; background:#E3F5E7; color:#1B7A3D; font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">✅ ຈ່າຍເງິນແລ້ວ (QR/Wallet) — ບໍ່ຕ້ອງເກັບເງິນຈາກລູກຄ້າອີກ</span>`
       : `<span style="display:inline-block; background:#F2E9E9; color:var(--ink-soft); font-size:11px; font-weight:700; padding:3px 9px; border-radius:999px;">⏳ ລໍຖ້າລູກຄ້າຊຳລະເງິນ — ຢ່າຫາກໍ່ຈັດສົ່ງ</span>`);
   overlay.innerHTML = `<div class="sheet"><div class="sheet-header"><h3>📦 ຈັດການການສົ່ງ #${item.order_number||item.id}</h3><button class="closex" data-close>✕</button></div>
@@ -1263,13 +1231,12 @@ async function openShipmentSheet(itemId){
       <div class="hint" style="margin-bottom:10px;">ຖ່າຍຮູບໃຫ້ຄົບ 3 ຂັ້ນຕອນ ແລ້ວກົດຢືນຢັນ ລູກຄ້າຈະໄດ້ຮັບການແຈ້ງເຕືອນພ້ອມຫຼັກຖານ ແລະ ລິ້ງຕິດຕາມພັດສະດຸທັນທີ — ຮູບແຕ່ລະຂັ້ນຕອນຈະຂຶ້ນໃຫ້ລູກຄ້າເຫັນທັນທີທີ່ອັບໂຫລດ ບໍ່ຕ້ອງລໍຄົບ 3 ຮູບ</div>
       ${stepBox(1,'ຖ່າຍຮູບແພັກສິນຄ້າ', item.step1_photo_url)}
       ${stepBox(2,'ສົ່ງໃຫ້ຂົນສົ່ງ (ຖ່າຍຮູບ)', item.step2_photo_url)}
-      ${stepBox(3,'ຮູບໃບບິນພັດສະດຸ (ໃບຕິດໜ້າກ່ອງ/ໃບຂົນສົ່ງ)', item.step3_photo_url)}
+      ${billScanBox(item, itemId)}
       <button class="btn btn-primary" id="shipConfirmBtn" ${(!item.step1_photo_url||!item.step2_photo_url||!item.step3_photo_url)?'disabled style="opacity:.5;"':''} onclick="confirmShipment(${itemId})">✅ ຢືນຢັນຈັດສົ່ງ ແລະ ແຈ້ງເຕືອນລູກຄ້າ</button>
     </div></div>`;
   document.body.appendChild(overlay);
   overlay.querySelector('[data-close]').onclick = ()=>overlay.remove();
   window._closeShipSheet = ()=> overlay.remove();
-  onCarrierPresetChange();
 }
 // Auto-fills the tracking-link field with the picked courier's own site so the seller doesn't have
 // to go find it themselves, and shows/hides the free-text carrier name field depending on whether
@@ -1282,19 +1249,86 @@ async function openShipmentSheet(itemId){
 //    got pre-filled once (e.g. with the first option, HAL Express / ຮຸ່ງອາລຸນ) the moment the sheet
 //    opened, and since it was then never "empty" again, switching to any other carrier afterward
 //    could never replace it — the link stayed stuck on whichever carrier filled it first.
-function onCarrierPresetChange(p_userChanged){
-  const sel = document.getElementById('shipCarrierSelect');
-  if(!sel) return;
-  const opt = sel.options[sel.selectedIndex];
-  const isOther = opt.text.indexOf('ອື່ນໆ')===0;
-  const nameField = document.getElementById('shipCarrierName');
-  const urlField = document.getElementById('shipTrackingUrl');
-  const customWrap = document.getElementById('shipCarrierCustomWrap');
-  if(customWrap) customWrap.style.display = isOther ? '' : 'none';
-  if(!isOther){
-    if(nameField) nameField.value = opt.value;
-    if(urlField && (p_userChanged || !urlField.value)) urlField.value = opt.getAttribute('data-url') || '';
-  }
+
+/* ============================ BILL SCANNER ============================
+   Seller photographs the courier waybill (any Lao carrier / branch). The bill-scan edge function
+   (Gemini vision) detects the carrier + tracking number + where the bill is in the photo; we crop
+   the photo down to just the bill in the browser, upload that cropped image (this is what the
+   customer sees) and save carrier / tracking number / tracking link via seller_order_item_set_bill. */
+function billScanBox(item, itemId){
+  const chosen = item.chosen_carrier_name ? `<div class="hint" style="margin-bottom:6px;">🚚 ລູກຄ້າເລືອກຂົນສົ່ງ: <b>${item.chosen_carrier_name}</b></div>` : '';
+  const done = item.step3_photo_url ? `
+    <img src="${item.step3_photo_url}" style="width:100%; max-width:240px; border-radius:8px; margin-bottom:8px; background:#fff;">
+    <div style="font-size:13px; margin-bottom:6px;">🚚 ${item.carrier_name||'-'} • ເລກບິນ: <b>${item.tracking_no||'-'}</b></div>` : '';
+  return `<div style="background:var(--cream); border-radius:10px; padding:12px; margin-bottom:10px;">
+    <div style="font-weight:700; font-size:13px; margin-bottom:6px;">${item.step3_photo_url?'✅':'⬜'} ຂັ້ນຕອນ 3: ສະແກນໃບບິນຂົນສົ່ງ (ອັດຕະໂນມັດ)</div>
+    ${chosen}${done}
+    <input type="file" accept="image/*" capture="environment" id="billFile">
+    <button type="button" class="btn btn-gold btn-sm" style="margin-top:8px;" id="billScanBtn" onclick="scanBill(${itemId})">🔍 ສະແກນບິນ ແລະ ຕັດເອົາສະເພາະບິນ</button>
+    <div id="billResult" style="margin-top:10px;"></div>
+    <div class="field" style="margin:10px 0 0;"><label>ຄາດວ່າຈະຮອດພາຍໃນ (ມື້) — ລູກຄ້າຈະເຫັນນັບຖອຍຫລັງ</label>
+      <select id="shipEtaDays">${[1,2,3,4,5,7,10].map(d=>`<option value="${d}" ${Number(item.estimated_delivery_days||3)===d?'selected':''}>${d} ມື້</option>`).join('')}</select></div>
+  </div>`;
+}
+function loadImgFromFile(file){
+  return new Promise((res,rej)=>{ const u=URL.createObjectURL(file); const im=new Image(); im.onload=()=>res({im,u}); im.onerror=()=>rej(new Error('ເປີດຮູບບໍ່ໄດ້')); im.src=u; });
+}
+// Shrinks big phone photos before upload (keeps scans fast on mobile data) and returns a Blob.
+async function imgToBlob(im, sx, sy, sw, sh, maxSide){
+  const k = Math.min(1, maxSide/Math.max(sw,sh));
+  const c = document.createElement('canvas'); c.width=Math.round(sw*k); c.height=Math.round(sh*k);
+  c.getContext('2d').drawImage(im, sx,sy,sw,sh, 0,0,c.width,c.height);
+  return await new Promise(r=>c.toBlob(r,'image/jpeg',0.9));
+}
+let BILL_DRAFT = null;
+async function scanBill(itemId){
+  const file = (document.getElementById('billFile')||{}).files?.[0];
+  if(!file){ showToast('ກະລຸນາຖ່າຍ/ເລືອກຮູບບິນກ່ອນ'); return; }
+  const btn = document.getElementById('billScanBtn'); const out = document.getElementById('billResult');
+  btn.disabled = true; btn.textContent = '⏳ ກຳລັງສະແກນ...';
+  try{
+    await ensureCarriers();
+    const { im, u } = await loadImgFromFile(file);
+    const fullBlob = await imgToBlob(im, 0,0, im.naturalWidth, im.naturalHeight, 1600);
+    const fullUrl = await sbUpload('khaidee-products', `bill_raw_${itemId}_${Date.now()}.jpg`, fullBlob);
+    const r = await fetch(`${SUPABASE_URL}/functions/v1/bill-scan`, {method:'POST', headers:sbHeaders(), body: JSON.stringify({seller_id: STATE.seller.id, order_item_id: itemId, image_url: fullUrl})});
+    const d = await r.json();
+    if(!d.ok) throw new Error(d.error==='no_gemini_key' ? 'ຍັງບໍ່ໄດ້ຕັ້ງ Gemini API Key ໃນໜ້າແອດມິນ' : (d.error||'ສະແກນບໍ່ສຳເລັດ'));
+    if(d.is_bill===false){ out.innerHTML = '<div class="hint" style="color:var(--danger);">❌ ຮູບນີ້ບໍ່ແມ່ນໃບບິນຂົນສົ່ງ — ກະລຸນາຖ່າຍໃໝ່ໃຫ້ເຫັນບິນຊັດເຈນ</div>'; return; }
+    // crop to just the bill (fall back to the whole photo if the box wasn't found)
+    let billBlob = fullBlob, cropped = false;
+    if(d.box){
+      const W=im.naturalWidth, H=im.naturalHeight;
+      const [y1,x1,y2,x2]=d.box; const sx=Math.round(x1/1000*W), sy=Math.round(y1/1000*H);
+      const sw=Math.round((x2-x1)/1000*W), sh=Math.round((y2-y1)/1000*H);
+      billBlob = await imgToBlob(im, sx,sy,sw,sh, 1400); cropped = true;
+    }
+    URL.revokeObjectURL(u);
+    const billUrl = await sbUpload('khaidee-products', `bill_${itemId}_${Date.now()}.jpg`, billBlob);
+    BILL_DRAFT = {itemId, billUrl, scan:d};
+    const opts = CARRIERS.map(c=>`<option value="${c.code}" ${c.code===d.carrier_code?'selected':''}>${c.name}</option>`).join('');
+    out.innerHTML = `
+      <img src="${billUrl}" style="width:100%; max-width:260px; border-radius:8px; background:#fff; border:1px solid var(--line);">
+      <div class="hint" style="margin:4px 0;">${cropped?'✂️ ຕັດສະເພາະບິນແລ້ວ':'⚠️ ຫາຂອບບິນບໍ່ເຈິ — ໃຊ້ຮູບເຕັມ'} ${d.carrier_code==='other'||!d.carrier_code?'• ⚠️ ບໍ່ຮູ້ຈັກຂົນສົ່ງ ກະລຸນາເລືອກເອງ':''}</div>
+      <div class="field" style="margin-bottom:6px;"><label>ຂົນສົ່ງ</label><select id="billCarrier">${opts}</select></div>
+      <div class="field" style="margin-bottom:6px;"><label>ເລກບິນ / Tracking (ກວດ ແລະ ແກ້ໄຂໄດ້)</label><input id="billTrackingNo" value="${d.tracking_no||''}" placeholder="ເຊັ່ນ: 12345678"></div>
+      <button type="button" class="btn btn-primary btn-sm" onclick="saveBill()">💾 ບັນທຶກບິນ ແລະ ສົ່ງໃຫ້ລູກຄ້າເຫັນ</button>`;
+  }catch(e){
+    out.innerHTML = `<div class="hint" style="color:var(--danger);">❌ ${e.message}</div>`;
+  }finally{ btn.disabled=false; btn.textContent='🔍 ສະແກນບິນ ແລະ ຕັດເອົາສະເພາະບິນ'; }
+}
+async function saveBill(){
+  if(!BILL_DRAFT) return;
+  const no = (document.getElementById('billTrackingNo').value||'').trim();
+  if(!no){ showToast('ກະລຸນາໃສ່ເລກບິນ'); return; }
+  try{
+    await sbRPC('seller_order_item_set_bill', {p_seller_id: STATE.seller.id, p_order_item_id: BILL_DRAFT.itemId,
+      p_carrier_code: document.getElementById('billCarrier').value, p_tracking_no: no, p_bill_url: BILL_DRAFT.billUrl, p_scan: BILL_DRAFT.scan});
+    const id = BILL_DRAFT.itemId; BILL_DRAFT = null;
+    showToast('ບັນທຶກບິນແລ້ວ — ລູກຄ້າຈະເຫັນຮູບບິນ ແລະ ປຸ່ມເປີດແອັບຂົນສົ່ງ');
+    if(window._closeShipSheet) window._closeShipSheet();
+    openShipmentSheet(id); renderOrders();
+  }catch(e){ showToast('ບັນທຶກບໍ່ສຳເລັດ: '+e.message); }
 }
 async function uploadShipStep(itemId, step){
   const fileInput = document.getElementById(`shipStep${step}File`);
@@ -1303,12 +1337,6 @@ async function uploadShipStep(itemId, step){
   try{
     const url = await sbUpload('khaidee-products', `shipment_${itemId}_step${step}_${Date.now()}_${file.name}`, file);
     const body = {p_seller_id: STATE.seller.id, p_order_item_id: itemId, p_step: step, p_photo_url: url};
-    if(step===2){
-      const sel = document.getElementById('shipCarrierSelect');
-      const isOther = sel && sel.options[sel.selectedIndex].text.indexOf('ອື່ນໆ')===0;
-      body.p_carrier_name = (isOther ? document.getElementById('shipCarrierName').value : (sel?sel.value:document.getElementById('shipCarrierName').value)) || null;
-      body.p_tracking_url = document.getElementById('shipTrackingUrl').value || null;
-    }
     await sbRPC('seller_order_item_update_shipment', body);
     if(window._closeShipSheet) window._closeShipSheet();
     openShipmentSheet(itemId);
@@ -1531,11 +1559,6 @@ async function renderWallet(){
           <div style="font-size:9.5px; opacity:.85; line-height:1.4;">ຈາກອໍເດີທີ່ລູກຄ້າຈ່າຍຜ່ານເວັບ (QR/Wallet)</div>
           ${summary.pending_withdraw>0?`<div style="font-size:10px; opacity:.9; margin-top:4px;">⏳ ລໍອະນຸມັດ: ${fmtMoney(summary.pending_withdraw)}</div>`:''}
           <button class="btn btn-gold" style="margin-top:10px; width:auto; padding:7px 16px; display:inline-block; font-size:12px;" onclick="openWithdrawSheet(${summary.wallet_balance})">💸 ຖອນເງິນ</button>
-        </div>
-        <div style="flex:1; background:linear-gradient(135deg,#D9645B,#8E2E2E); border-radius:16px; padding:18px 14px; color:#fff; text-align:center;">
-          <div style="font-size:10.5px; opacity:.9;">❤️ ຖອນບໍ່ໄດ້</div>
-          <div style="font-size:20px; font-weight:800; margin:6px 0;">${fmtMoney(summary.cod_cash_collected)}</div>
-          <div style="font-size:9.5px; opacity:.9; line-height:1.4;">ເງິນສົດເກັບປາຍທາງ (COD) — ຢູ່ໃນມືທ່ານແລ້ວ ບໍ່ຜ່ານລະບົບ ຈຶ່ງຖອນຜ່ານແອັບບໍ່ໄດ້</div>
         </div>
       </div>
       <div style="background:#F7F1E3; border:1.5px solid var(--gold); border-radius:14px; margin:0 14px 10px; padding:14px 16px;">
@@ -2201,9 +2224,8 @@ function showSellerGuide(){
         <li><b>ຖ້າກະເປົາປະກັນພ່ອງລົງ (ບໍ່ຄົບ 100,000) ຕອນທ່ານກຳລັງລົງຂາຍ/ເພີ່ມສະຕັອກ</b> ລະບົບຈະ<b>ດຶງເງິນຈາກ Wallet ຖອນໄດ້ມາເຕີມກະເປົາປະກັນໃຫ້ອັດຕະໂນມັດກ່ອນ</b> (ບໍ່ຕ້ອງກົດເຕີມເອງ) — ຖ້າ Wallet ກໍ່ບໍ່ພໍອີກ ຈະລົງຂາຍ/ເພີ່ມສະຕັອກ/ຂຶ້ນລາຄາບໍ່ໄດ້ ລະບົບຈະບອກຈຳນວນທີ່ຂາດ ໃຫ້ທ່ານ<b>ເຕີມເງິນເຂົ້າ Wallet</b> ເພີ່ມ</li>
         <li>ຖ້າຖອດສິນຄ້າອອກ ຫຼື ຫຼຸດສະຕັອກ/ລາຄາ <b>ຕອນສິນຄ້າຍັງບໍ່ຂາຍ</b> ເງິນປະກັນສ່ວນທີ່ບໍ່ຈຳເປັນອີກຕໍ່ໄປ ຈະຄືນເຂົ້າກະເປົາປະກັນໃຫ້ອັດຕະໂນມັດທັນທີ ຈົນກວ່າຈະຄົບ 100,000 ສ່ວນທີ່ເກີນຈຶ່ງເຂົ້າ Wallet ຖອນໄດ້</li>
         <li><b>ຍອດໃນກະເປົາປະກັນຖອນອອກເອງບໍ່ໄດ້</b> ບໍ່ວ່າກໍລະນີໃດ — ຖ້າຕ້ອງການຖອນຄືນ (ສ່ວນທີ່ຍັງບໍ່ໄດ້ຖືກໃຊ້ເປັນເງິນປະກັນສິນຄ້າ) ໃຫ້<b>ຕິດຕໍ່ແອດມິນຜ່ານ WhatsApp ເທົ່ານັ້ນ</b> (ຈະຫັກຄ່າທຳນຽມ)</li>
-        <li>ເມື່ອລູກຄ້າສັ່ງຊື້ ຄ່າຄອມ 5% ຈະຖືກ "ຈອງໄວ້" ຈາກເງິນປະກັນສ່ວນນີ້ທັນທີ ບໍ່ວ່າຈະຈ່າຍແບບ QR, Wallet ຫຼື ເກັບເງິນປາຍທາງ (COD) — ແລະ ຈະ<b>ຖືກຫັກຖາວອນເປັນລາຍໄດ້ຂອງເວັບທັນທີ</b> (ບໍ່ຄືນເຂົ້າກະເປົາປະກັນ ບໍ່ແຕະ Wallet) ເມື່ອລູກຄ້າກົດຢືນຢັນຮັບເຄື່ອງ (ຫຼືອັດຕະໂນມັດຫຼັງເລີຍກຳນົດເວລາຈັດສົ່ງ)</li>
+        <li>ເມື່ອລູກຄ້າສັ່ງຊື້ ຄ່າຄອມ 5% ຈະຖືກ "ຈອງໄວ້" ຈາກເງິນປະກັນສ່ວນນີ້ທັນທີ ບໍ່ວ່າຈະຈ່າຍແບບ QR ຫຼື Wallet — ແລະ ຈະ<b>ຖືກຫັກຖາວອນເປັນລາຍໄດ້ຂອງເວັບທັນທີ</b> (ບໍ່ຄືນເຂົ້າກະເປົາປະກັນ ບໍ່ແຕະ Wallet) ເມື່ອລູກຄ້າກົດຢືນຢັນຮັບເຄື່ອງ (ຫຼືອັດຕະໂນມັດຫຼັງເລີຍກຳນົດເວລາຈັດສົ່ງ)</li>
         <li>ຖ້າລູກຄ້າຍົກເລີກອໍເດີກ່ອນຈັດສົ່ງ ເງິນປະກັນສ່ວນນັ້ນຍັງພັກໄວ້ຢູ່ "ເງິນປະກັນຕໍ່ສິນຄ້າ" ຄືເກົ່າ (ຍັງບໍ່ຖືກຫັກ ຈົນກວ່າຈະຂາຍສຳເລັດຈິງ) ຫຼືສາມາດຖອດ/ຫຼຸດສະຕັອກສິນຄ້ານັ້ນເພື່ອຄືນເງິນປະກັນໄດ້ຕາມປົກກະຕິ</li>
-        <li>ສຳລັບອໍເດີ COD: ຍອດຂາຍ (ເງິນສົດ) ທ່ານໄດ້ຮັບໂດຍກົງຈາກລູກຄ້າຢູ່ແລ້ວ — ລະບົບຈະຫັກສະເພາະຄ່າຄອມ 5% ຈາກເງິນປະກັນ ບໍ່ໄດ້ໂອນຍອດຂາຍຊ້ຳເຂົ້າ Wallet</li>
         <li>ສຳລັບອໍເດີ QR/Wallet: ຫລັງລູກຄ້າຢືນຢັນຮັບເຄື່ອງ ຍອດຂາຍເຕັມ (ບໍ່ຫັກຄ່າຄອມຊ້ຳ) ຈະເຂົ້າກະເປົາ Wallet ອັດຕະໂນມັດ</li>
         <li>ການຖອນເງິນອອກຈາກ Wallet (ສະເພາະຍອດທີ່ຖອນໄດ້ ບໍ່ແມ່ນເງິນປະກັນ) ຕ້ອງແນບ QR Code ຮັບເງິນ ແລະ ລໍຖ້າແອດມິນອະນຸມັດທຸກຄັ້ງ</li>
         <li><b>⚠️ ຫ້າມຮັບອໍເດີ້ຈາກເວັບ KhaiDee ແລ້ວໄປປິດການຂາຍ/ຮັບເງິນປາຍທາງເອງນອກລະບົບ</b> (ຜ່ານບັນຊີ/ເບີໂທຂົນສົ່ງສ່ວນຕົວໂດຍກົງ) — ຫາກກວດພົບຈະຖືກປັບ ຫຼື ລະງັບບັນຊີຮ້ານທັນທີ</li>
