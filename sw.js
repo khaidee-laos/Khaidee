@@ -9,6 +9,8 @@
    sections below into it instead of overwriting the whole file.
    ============================================================ */
 const CACHE_NAME = 'khaidee-shell-v1';
+const IMG_CACHE = 'khaidee-img-v1';   // product/ad/logo images from Supabase Storage — kept on the phone
+const IMG_MAX = 400;
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -17,16 +19,42 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k)))
+      Promise.all(keys.filter((k) => k !== CACHE_NAME && k !== IMG_CACHE).map((k) => caches.delete(k)))
     )
   );
   self.clients.claim();
 });
 
+
+// Images from Supabase Storage: serve from the on-device cache first so product photos never
+// re-download (the server sends no-cache, which made the browser re-fetch every time).
+async function imageFirst(req) {
+  const cache = await caches.open(IMG_CACHE);
+  const hit = await cache.match(req.url);
+  if (hit) return hit;
+  try {
+    const res = await fetch(req.url, { mode: 'cors', credentials: 'omit' });
+    const type = res.headers.get('content-type') || '';
+    if (res.status === 200 && type.startsWith('image/')) {
+      await cache.put(req.url, res.clone());
+      const keys = await cache.keys();
+      if (keys.length > IMG_MAX) await Promise.all(keys.slice(0, keys.length - IMG_MAX).map((k) => cache.delete(k)));
+    }
+    return res;
+  } catch (e) {
+    return fetch(req);
+  }
+}
+
 // Simple network-first strategy for navigations, cache-first for everything else — enough
 // for basic offline resilience without getting in the way of fresh data from Supabase.
 self.addEventListener('fetch', (event) => {
   const req = event.request;
+  if (req.method === 'GET' && (req.destination === 'image' || req.url.includes('/storage/v1/object/public/') || req.url.includes('/storage/v1/render/image/public/')) && req.url.includes('.supabase.co/storage/')) {
+    if (req.headers.has('range')) return;
+    event.respondWith(imageFirst(req));
+    return;
+  }
   if (req.method !== 'GET' || !req.url.startsWith(self.location.origin)) return;
   event.respondWith(
     caches.open(CACHE_NAME).then(async (cache) => {

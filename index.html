@@ -221,6 +221,22 @@ header.top{
 .banner::after{content:"ຂາຍດີ"; position:absolute; right:-6px; bottom:-14px; font-size:52px; font-weight:900; color:rgba(44,90,160,.06);}
 
 /* ---------- PRODUCT GRID ---------- */
+.searchbar{position:relative;}
+.search-panel{position:absolute; left:0; right:0; top:calc(100% + 6px); background:#fff; color:var(--ink); border-radius:16px; box-shadow:0 10px 30px rgba(0,0,0,.25); padding:10px 12px; z-index:60; max-height:60vh; overflow-y:auto;}
+.search-panel .sp-title{display:flex; justify-content:space-between; align-items:center; font-size:12px; font-weight:800; margin:4px 0 8px;}
+.search-panel .sp-title button{background:none; border:none; color:var(--maroon); font-size:11px; font-weight:700;}
+.sp-chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;}
+.sp-chip{display:inline-flex; align-items:center; gap:6px; background:var(--cream); border:1px solid var(--line); border-radius:999px; padding:6px 10px; font-size:12.5px;}
+.sp-chip .x{opacity:.55; font-size:11px; padding-left:2px;}
+.sp-row{display:flex; align-items:center; gap:10px; padding:7px 4px; border-top:1px solid var(--line); font-size:13px;}
+.sp-row img{width:38px; height:38px; border-radius:8px; object-fit:cover; background:var(--gold-light);}
+.hstrip{display:flex; gap:10px; overflow-x:auto; padding:0 14px 12px; scroll-snap-type:x proximity; -webkit-overflow-scrolling:touch;}
+.hstrip::-webkit-scrollbar{display:none;}
+.hcard{flex:0 0 124px; scroll-snap-align:start; background:#fff; border-radius:14px; overflow:hidden; box-shadow:0 2px 8px rgba(0,0,0,.08);}
+.hcard .im{aspect-ratio:1/1; background:var(--gold-light);} .hcard .im img{width:100%; height:100%; object-fit:cover; display:block;}
+.hcard .nm{font-size:11.5px; padding:6px 8px 0; height:34px; overflow:hidden; line-height:1.3;}
+.hcard .pr{font-size:12.5px; font-weight:800; color:var(--maroon); padding:2px 8px 8px;}
+.shuffle-btn{background:var(--cream); border:1px solid var(--line); border-radius:999px; padding:4px 10px; font-size:11.5px; font-weight:700; color:var(--maroon);}
 .section-title{display:flex; align-items:center; justify-content:space-between; padding:0 14px; margin:6px 0 10px;}
 .section-title h3{font-size:15px; margin:0; display:flex; align-items:center; gap:8px;}
 .grid{display:grid; grid-template-columns:1fr 1fr; gap:12px; padding:0 14px 20px;}
@@ -617,7 +633,8 @@ nav.bottom .icon{font-size:19px;}
     </div>
     <div class="searchbar">
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#999" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-      <input id="searchInput" placeholder="ຄົ້ນຫາສິນຄ້າ..." data-i18n-ph="search_ph">
+      <input id="searchInput" placeholder="ຄົ້ນຫາສິນຄ້າ..." data-i18n-ph="search_ph" autocomplete="off" enterkeyhint="search">
+      <div id="searchPanel" class="search-panel hidden"></div>
     </div>
   </header>
 
@@ -630,8 +647,10 @@ nav.bottom .icon{font-size:19px;}
     </div>
   </div>
 
-  <div class="section-title"><h3 id="productSectionTitle">🛍️ ສິນຄ້າທັງໝົດ</h3></div>
+  <div id="interestSection"></div>
+  <div class="section-title"><h3 id="productSectionTitle">🛍️ ສິນຄ້າທັງໝົດ</h3><button type="button" class="shuffle-btn" onclick="reshuffleFeed()">🔄 ສຸ່ມໃໝ່</button></div>
   <div id="productGrid" class="grid"><div class="loader">ກຳລັງໂຫລດ...</div></div>
+  <div id="feedSentinel" style="height:1px;"></div>
 </div>
 
 <!-- ---- PAGE: CATEGORIES (own light top bar, no search/banner) ---- -->
@@ -639,6 +658,7 @@ nav.bottom .icon{font-size:19px;}
   <div class="page-topbar">📂 <span data-i18n="nav_cat">ໝວດໝູ່</span></div>
   <div id="catPageChips" class="catrow" style="padding:14px 14px 6px;"></div>
   <div id="catPageGrid" class="grid"></div>
+  <div id="catSentinel" style="height:1px;"></div>
 </div>
 
 <!-- ---- PAGE: CART ---- -->
@@ -857,12 +877,27 @@ async function sbRPC(fn, body){
   }
   return data;
 }
+// Shrinks big phone photos before upload (1.5-4 MB originals made the shop slow) and tells the
+// CDN/browser to keep every uploaded file for a year (names are unique, so it never goes stale).
+async function kdPrepImage(file){
+  try{
+    if(!file || !/^image\/(jpeg|png|webp)$/i.test(file.type||'') || file.size < 350*1024) return file;
+    const url = URL.createObjectURL(file);
+    const im = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
+    const k = Math.min(1, 1400/Math.max(im.naturalWidth, im.naturalHeight));
+    if(k===1 && file.size < 1200*1024){ URL.revokeObjectURL(url); return file; }
+    const c = document.createElement('canvas'); c.width=Math.round(im.naturalWidth*k); c.height=Math.round(im.naturalHeight*k);
+    const ctx = c.getContext('2d'); const keepPng = /png/i.test(file.type);
+    if(!keepPng){ ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); }
+    ctx.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    const out = await new Promise(r=>c.toBlob(r, keepPng?'image/png':'image/jpeg', 0.82));
+    return (out && out.size < file.size) ? out : file;
+  }catch(e){ return file; }
+}
 async function sbUpload(bucket, path, file){
-  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
-    method:'POST',
-    headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY},
-    body:file
-  });
+  const body = await kdPrepImage(file);
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`,{method:'POST',
+    headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'cache-control':'max-age=31536000'}, body});
   if(!r.ok) throw new Error(await r.text());
   return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
 }
@@ -1071,7 +1106,7 @@ function isFavorite(id){ return STATE.favorites.includes(id); }
 async function toggleFavorite(id, evt){
   if(evt){ evt.stopPropagation(); }
   const idx = STATE.favorites.indexOf(id);
-  if(idx>=0) STATE.favorites.splice(idx,1); else STATE.favorites.push(id);
+  if(idx>=0) STATE.favorites.splice(idx,1); else { STATE.favorites.push(id); trackInterest(STATE.products.find(x=>x.id===id),2); }
   saveFavorites();
   renderProducts();
   const heartEl = document.getElementById('pdHeart');
@@ -1091,7 +1126,7 @@ function showFavorites(){
     <div class="sheet-body">
       ${!items.length ? '<div class="empty">ຍັງບໍ່ມີສິນຄ້າທີ່ມັກ 🤍</div>' : `<div class="grid">${items.map(p=>`
         <div class="card" onclick="document.querySelector('.overlay.show [data-close]')?.click(); openProduct(${p.id})">
-          <div class="imgwrap"><img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy"></div>
+          <div class="imgwrap"><img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy" decoding="async"></div>
           <div class="body"><div class="name">${nameFor(p)}</div><div class="price-row"><span class="price">${fmtMoney(p.price)}</span></div></div>
         </div>`).join('')}</div>`}
     </div></div>`;
@@ -1191,7 +1226,7 @@ function renderBannerCarousel(){
   wrap.innerHTML = `
     <div class="banner-carousel">
       <div class="banner-carousel-track" id="bannerTrack" onscroll="onBannerScroll()">
-        ${ads.map(a=>`<div class="banner-carousel-slide" onclick="onBannerTap('${a.coupon_code||''}')"><img src="${a.image_url}" loading="lazy"></div>`).join('')}
+        ${ads.map(a=>`<div class="banner-carousel-slide" onclick="onBannerTap('${a.coupon_code||''}')"><img src="${a.image_url}" loading="lazy" decoding="async"></div>`).join('')}
       </div>
       ${ads.length>1?`<div class="banner-carousel-dots" id="bannerDots">${ads.map((_,i)=>`<span class="${i===0?'active':''}"></span>`).join('')}</div>`:''}
     </div>`;
@@ -1250,7 +1285,7 @@ async function loadCategories(){
   ['catrow','catPageChips'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML = chipsHtml; });
 }
 function filterCategory(id){
-  STATE.activeCategory = id;
+  STATE.activeCategory = id; feedLimit = FEED_PAGE; if(id) INTEREST.cat[id]=(INTEREST.cat[id]||0)+0.5, saveInterest();
   loadCategories(); renderProducts();
 }
 async function loadProducts(){
@@ -1553,7 +1588,7 @@ function renderShopGrid(){
         ${p.is_featured?'<div class="badge-featured stamp">ຂາຍດີ</div>':''}
         ${couponFlagHtml(p.id)}
         ${sellerVerifiedBadge(shop,'on-card')}
-        <img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy">
+        <img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy" decoding="async">
         ${oos?outOfStockRibbon():''}
       </div>
       <div class="body">
@@ -1581,12 +1616,91 @@ async function toggleShopFollow(){
     paintShop();
   }catch(e){ showToast('ບໍ່ສຳເລັດ: ' + e.message); if(btn) btn.disabled = false; }
 }
-function renderProducts(){
-  let list = STATE.products;
-  if(STATE.activeCategory) list = list.filter(p=>p.category_id===STATE.activeCategory);
-  const q = (document.getElementById('searchInput').value||'').trim().toLowerCase();
-  if(q) list = list.filter(p=> (p.name_lo||'').toLowerCase().includes(q) || (p.name_th||'').toLowerCase().includes(q) || (p.name_en||'').toLowerCase().includes(q) || (p.name_zh||'').toLowerCase().includes(q));
-  const html = !list.length ? '<div class="empty">ບໍ່ພົບສິນຄ້າ 🔍</div>' : list.map(p=>{
+/* ============================================================ PERSONALISED FEED / INTERESTS / SEARCH HISTORY ============================================================
+   - Home feed is NOT sorted by upload date: each product gets a score = how much this customer's
+     interests (categories they open / add / favourite / search) match it + a little popularity +
+     random jitter seeded once per visit. New visitors therefore see a random-looking mix; returning
+     customers see more of what they like. The order is fixed while browsing (no jumping) and
+     re-mixed with the 🔄 button or the next visit.
+   - Interests + search history live on the device (localStorage). */
+const IMG_TRANSFORM = false; // set true if the Supabase plan has Image Transformations (serves small thumbnails)
+function thumbUrl(u, w){
+  if(!IMG_TRANSFORM || !u || u.indexOf('/storage/v1/object/public/')<0) return u;
+  return u.replace('/storage/v1/object/public/','/storage/v1/render/image/public/') + '?width='+(w||480)+'&quality=70';
+}
+const INTEREST_KEY='kd_interest_v1', SEARCH_HIST_KEY='kd_search_hist_v1';
+function lsGet(k,d){ try{ const v=JSON.parse(localStorage.getItem(k)); return v==null?d:v; }catch(e){ return d; } }
+function lsSet(k,v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+let INTEREST = (function(){
+  const x = lsGet(INTEREST_KEY,{cat:{},terms:{},t:Date.now()}); x.cat=x.cat||{}; x.terms=x.terms||{};
+  const f = Math.pow(0.93, Math.min(60,(Date.now()-(x.t||Date.now()))/864e5)); // interests fade ~7%/day
+  [x.cat,x.terms].forEach(o=>Object.keys(o).forEach(k=>{ o[k]*=f; if(o[k]<0.2) delete o[k]; }));
+  x.t=Date.now(); return x;
+})();
+function saveInterest(){ INTEREST.t=Date.now(); lsSet(INTEREST_KEY, INTEREST); }
+function trackInterest(p, w){ if(!p || p.category_id==null) return; INTEREST.cat[p.category_id]=(INTEREST.cat[p.category_id]||0)+w; saveInterest(); }
+function kdEsc(t){ return String(t==null?'':t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function productHay(p){
+  const c = (STATE.categories||[]).find(x=>x.id===p.category_id); const sl = (typeof sellerById==='function') ? sellerById(p.seller_id) : null;
+  return [p.name_lo,p.name_th,p.name_en,p.name_zh, c?nameFor(c):'', sl?(sl.store_name||sl.name):''].join(' ').toLowerCase();
+}
+function productMatches(p, q){
+  const toks = (q||'').toLowerCase().split(/\s+/).filter(Boolean); if(!toks.length) return true;
+  const h = productHay(p); return toks.every(t=>h.includes(t));
+}
+function trackSearchTerm(q){
+  q=(q||'').trim().toLowerCase(); if(q.length<2) return;
+  INTEREST.terms[q]=(INTEREST.terms[q]||0)+2;
+  STATE.products.filter(p=>productMatches(p,q)).slice(0,20).forEach(p=>{ if(p.category_id!=null) INTEREST.cat[p.category_id]=(INTEREST.cat[p.category_id]||0)+0.15; });
+  saveInterest();
+}
+let FEED_SEED = (Math.random()*2147483647)|0, FEED_ORDER = null;
+function mulberry32(a){ return function(){ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
+function productAffinity(p){
+  const vals = Object.values(INTEREST.cat); const maxC = Math.max(1,...vals);
+  const c = (INTEREST.cat[p.category_id]||0)/maxC; let t=0; const h = productHay(p);
+  for(const k in INTEREST.terms){ if(h.includes(k)) t=Math.max(t, Math.min(1, INTEREST.terms[k]/4)); }
+  return c*3 + t*2.5;
+}
+function computeFeed(){
+  if(!STATE.products.length) return;
+  const rnd = mulberry32(FEED_SEED);
+  FEED_ORDER = STATE.products.map(p=>{
+    let s = productAffinity(p) + Math.log(1+(p.sold_count||0))*0.18 + (p.is_featured?0.35:0) + rnd()*1.4;
+    if(isProductOutOfStock(p)) s -= 10;
+    return {id:p.id, s};
+  }).sort((a,b)=>b.s-a.s).map(x=>x.id);
+}
+function feedSorted(list){
+  if(!FEED_ORDER || !FEED_ORDER.length) computeFeed();
+  const pos = new Map((FEED_ORDER||[]).map((id,i)=>[id,i]));
+  return [...list].sort((a,b)=>(pos.has(a.id)?pos.get(a.id):1e9)-(pos.has(b.id)?pos.get(b.id):1e9));
+}
+function reshuffleFeed(){
+  FEED_SEED=(Math.random()*2147483647)|0; FEED_ORDER=null; feedLimit=FEED_PAGE; renderProducts();
+  const g=document.getElementById('productGrid'); if(g) g.scrollIntoView({behavior:'smooth',block:'start'});
+}
+function renderInterestSection(){
+  const el=document.getElementById('interestSection'); if(!el) return;
+  const q=(document.getElementById('searchInput').value||'').trim();
+  if(STATE.activeCategory || q || !STATE.products.length){ el.innerHTML=''; return; }
+  const hasInterest = Object.keys(INTEREST.cat).length>0 || Object.keys(INTEREST.terms).length>0;
+  let picks, title;
+  if(hasInterest){
+    picks = STATE.products.filter(p=>!isProductOutOfStock(p) && productAffinity(p)>0.3).sort((a,b)=>productAffinity(b)-productAffinity(a)).slice(0,10);
+    title = '🎯 ສິນຄ້າທີ່ທ່ານອາດສົນໃຈ';
+  }
+  if(!picks || picks.length<3){
+    picks = STATE.products.filter(p=>!isProductOutOfStock(p)).sort((a,b)=>((b.sold_count||0)+(b.is_featured?5:0))-((a.sold_count||0)+(a.is_featured?5:0))).slice(0,10);
+    title = '🔥 ສິນຄ້າຍອດນິຍົມ';
+  }
+  if(!picks.length){ el.innerHTML=''; return; }
+  el.innerHTML = `<div class="section-title"><h3>${title}</h3></div><div class="hstrip">${picks.map(p=>`
+    <div class="hcard" onclick="openProduct(${p.id})"><div class="im"><img src="${thumbUrl((p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee',320)}" loading="lazy" decoding="async"></div><div class="nm">${kdEsc(nameFor(p))}</div><div class="pr">${fmtMoney(p.price)}</div></div>`).join('')}</div>`;
+}
+
+const FEED_PAGE = 16; let feedLimit = FEED_PAGE, FEED_HAS_MORE = false; const _lastCards = {};
+function cardHtml(p){
     const oos = isProductOutOfStock(p);
     return `
     <div class="card ${oos?'out-of-stock':''}" onclick="openProduct(${p.id})">
@@ -1594,7 +1708,7 @@ function renderProducts(){
         ${p.is_featured?'<div class="badge-featured stamp">ຂາຍດີ</div>':''}
         ${couponFlagHtml(p.id)}
         ${sellerVerifiedBadge(sellerById(p.seller_id),'on-card')}
-        <img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy">
+        <img src="${thumbUrl((p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee',480)}" loading="lazy" decoding="async">
         ${oos?outOfStockRibbon():''}
         <button class="card-heart ${isFavorite(p.id)?'liked':''}" onclick="toggleFavorite(${p.id}, event)">${isFavorite(p.id)?'❤️':'🤍'}</button>
       </div>
@@ -1604,11 +1718,81 @@ function renderProducts(){
         <div class="meta"><span>${oos?'<span style="color:var(--danger); font-weight:700;">ສິນຄ້າໝົດ</span>':'ຂາຍແລ້ວ '+(p.sold_count||0)}</span><span>⭐ ${p.rating_avg||'-'}</span></div>
       </div>
       <button class="addbtn" ${oos?'disabled':''} onclick="event.stopPropagation(); ${oos?'showToast(\'ສິນຄ້ານີ້ໝົດແລ້ວ\')':`quickAdd(${p.id}, event, '${((p.images&&p.images[0])||'').replace(/'/g,"\\'")}')`}">${oos?'⛔':'+'}</button>
-    </div>`;}).join('');
-  // same product list is mirrored on the Home page (productGrid) and the Categories page (catPageGrid)
-  ['productGrid','catPageGrid'].forEach(id=>{ const el=document.getElementById(id); if(el) el.innerHTML = html; });
+    </div>`;}
+let _feedObserver = null;
+function updateSentinels(){
+  if(!('IntersectionObserver' in window)) { feedLimit = 1e9; return; }
+  if(!_feedObserver){
+    _feedObserver = new IntersectionObserver(entries=>{
+      if(entries.some(e=>e.isIntersecting) && FEED_HAS_MORE){ feedLimit += FEED_PAGE; renderProducts(); }
+    }, {rootMargin:'700px 0px'});
+  }
+  ['feedSentinel','catSentinel'].forEach(id=>{ const el=document.getElementById(id); if(el){ _feedObserver.unobserve(el); if(FEED_HAS_MORE) _feedObserver.observe(el); } });
 }
-document.getElementById('searchInput').addEventListener('input', renderProducts);
+function renderProducts(){
+  let list = STATE.products;
+  if(STATE.activeCategory) list = list.filter(p=>p.category_id===STATE.activeCategory);
+  const q = (document.getElementById('searchInput').value||'').trim().toLowerCase();
+  if(q) list = list.filter(p=>productMatches(p,q));
+  list = feedSorted(list);
+  if(q) list = [...list].sort((a,b)=>((nameFor(a)||'').toLowerCase().includes(q)?0:1)-((nameFor(b)||'').toLowerCase().includes(q)?0:1));
+  const shown = list.slice(0, feedLimit);
+  FEED_HAS_MORE = list.length > shown.length;
+  ['productGrid','catPageGrid'].forEach(id=>{
+    const el=document.getElementById(id); if(!el) return;
+    if(!shown.length){ el.innerHTML = STATE.products.length ? '<div class="empty">ບໍ່ພົບສິນຄ້າ 🔍</div>' : el.innerHTML; _lastCards[id]=[]; return; }
+    const cards = shown.map(cardHtml); const prev = _lastCards[id]||[];
+    // Same cards as last time -> don't touch the DOM (images stay put, no re-download/flash). Longer list -> just append.
+    const same = prev.length>0 && prev.length<=cards.length && prev.every((h,i)=>h===cards[i]);
+    if(same){ if(cards.length>prev.length) el.insertAdjacentHTML('beforeend', cards.slice(prev.length).join('')); }
+    else el.innerHTML = cards.join('');
+    _lastCards[id] = cards;
+  });
+  updateSentinels(); renderInterestSection();
+}
+
+/* ---- search history + suggestions panel ---- */
+function getSearchHist(){ return lsGet(SEARCH_HIST_KEY,[]); }
+function addSearchHistory(q){
+  q=(q||'').trim(); if(q.length<2) return;
+  const h=getSearchHist().filter(x=>x.toLowerCase()!==q.toLowerCase()); h.unshift(q); lsSet(SEARCH_HIST_KEY,h.slice(0,12));
+}
+function removeSearchHistory(i){ const h=getSearchHist(); h.splice(i,1); lsSet(SEARCH_HIST_KEY,h); renderSearchPanel(); }
+function clearSearchHistory(){ lsSet(SEARCH_HIST_KEY,[]); renderSearchPanel(); }
+function useSearchHistory(i){
+  const q=getSearchHist()[i]; if(q==null) return; const inp=document.getElementById('searchInput'); inp.value=q;
+  feedLimit=FEED_PAGE; addSearchHistory(q); trackSearchTerm(q); hideSearchPanel(); renderProducts();
+}
+function pickSuggestion(id){
+  const inp=document.getElementById('searchInput'); addSearchHistory(inp.value); trackSearchTerm(inp.value); hideSearchPanel(); openProduct(id);
+}
+function pickInterestCategory(id){ document.getElementById('searchInput').value=''; hideSearchPanel(); feedLimit=FEED_PAGE; filterCategory(id); }
+function hideSearchPanel(){ const el=document.getElementById('searchPanel'); if(el) el.classList.add('hidden'); }
+function renderSearchPanel(){
+  const el=document.getElementById('searchPanel'); if(!el) return;
+  const q=(document.getElementById('searchInput').value||'').trim();
+  let html='';
+  if(q){
+    const sug = STATE.products.filter(p=>productMatches(p,q)).slice(0,6);
+    html = sug.length ? sug.map(p=>`<div class="sp-row" onclick="pickSuggestion(${p.id})"><img src="${thumbUrl((p.images&&p.images[0])||'',120)}" loading="lazy" decoding="async"><div style="flex:1; min-width:0;"><div style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${kdEsc(nameFor(p))}</div><div style="font-size:12px; font-weight:800; color:var(--maroon);">${fmtMoney(p.price)}</div></div></div>`).join('')
+                : '<div class="hint" style="padding:6px 2px;">ບໍ່ພົບສິນຄ້າທີ່ກົງກັບຄຳຄົ້ນຫາ</div>';
+  }else{
+    const hist=getSearchHist();
+    if(hist.length) html += `<div class="sp-title"><span>🕘 ປະຫວັດການຄົ້ນຫາ</span><button type="button" onclick="clearSearchHistory()">ລ້າງທັງໝົດ</button></div><div class="sp-chips">${hist.map((h,i)=>`<span class="sp-chip"><span onclick="useSearchHistory(${i})">${kdEsc(h)}</span><span class="x" onclick="removeSearchHistory(${i})">✕</span></span>`).join('')}</div>`;
+    const cats = Object.entries(INTEREST.cat).sort((a,b)=>b[1]-a[1]).slice(0,6).map(([id])=>(STATE.categories||[]).find(c=>String(c.id)===String(id))).filter(Boolean);
+    if(cats.length) html += `<div class="sp-title"><span>🎯 ທີ່ທ່ານສົນໃຈ</span></div><div class="sp-chips">${cats.map(c=>`<span class="sp-chip" onclick="pickInterestCategory(${c.id})">${kdEsc(nameFor(c))}</span>`).join('')}</div>`;
+    if(!html) html='<div class="hint" style="padding:6px 2px;">ພິມເພື່ອຄົ້ນຫາສິນຄ້າ — ປະຫວັດການຄົ້ນຫາຈະຖືກບັນທຶກໄວ້ບ່ອນນີ້</div>';
+  }
+  el.innerHTML=html; el.classList.remove('hidden');
+}
+(function(){
+  const si=document.getElementById('searchInput'); let t=null;
+  si.addEventListener('input', ()=>{ feedLimit=FEED_PAGE; renderProducts(); renderSearchPanel(); clearTimeout(t); t=setTimeout(()=>{ addSearchHistory(si.value); trackSearchTerm(si.value); }, 1800); });
+  si.addEventListener('focus', renderSearchPanel);
+  si.addEventListener('keydown', e=>{ if(e.key==='Enter'){ clearTimeout(t); addSearchHistory(si.value); trackSearchTerm(si.value); hideSearchPanel(); si.blur(); } });
+  document.addEventListener('click', e=>{ if(!e.target.closest('.searchbar')) hideSearchPanel(); });
+})();
+
 
 /* ============================================================ PRODUCT DETAIL ============================================================ */
 let detailQty = 1;
@@ -1674,6 +1858,7 @@ function buildRelatedProducts(p, want){
 }
 async function openProduct(id){
   const p = STATE.products.find(x=>x.id===id); if(!p) return;
+  trackInterest(p,1);
   detailQty = 1;
   detailProductId = id;
   detailGroups = []; detailVariants = []; detailSelection = {}; detailSpecs = [];
@@ -1712,7 +1897,7 @@ function paintProductDetail(id){
       <div class="pd-gallery-track" id="pdGalleryTrack" onscroll="onPdGalleryScroll()">
         ${media.map(m=> m.type==='video'
           ? `<div class="pd-gallery-slide"><video src="${m.url}" controls playsinline muted></video></div>`
-          : `<div class="pd-gallery-slide"><img src="${m.url}" loading="lazy"></div>`).join('')}
+          : `<div class="pd-gallery-slide"><img src="${m.url}" loading="lazy" decoding="async"></div>`).join('')}
       </div>
       ${media.length>1?`<div class="pd-gallery-dots" id="pdGalleryDots">${media.map((_,i)=>`<span class="${i===0?'active':''}"></span>`).join('')}</div>`:''}
       <button id="pdHeart" class="pd-heart ${isFavorite(p.id)?'liked':''}" onclick="toggleFavorite(${p.id})">${isFavorite(p.id)?'❤️':'🤍'}</button>
@@ -1768,7 +1953,7 @@ function paintProductDetail(id){
           <div class="imgwrap">
             ${r.is_featured?'<div class="badge-featured stamp">ຂາຍດີ</div>':''}
             ${couponFlagHtml(r.id)}
-            <img src="${(r.images&&r.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy">
+            <img src="${(r.images&&r.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy" decoding="async">
             ${rOos?outOfStockRibbon():''}
           </div>
           <div class="body">
@@ -2098,7 +2283,7 @@ async function submitComment(productId){
   }catch(e){ showToast('ສົ່ງລີວິວບໍ່ສຳເລັດ: ' + e.message); }
 }
 function quickAdd(id, evt, imgUrl){
-  const p = STATE.products.find(x=>x.id===id);
+  const p = STATE.products.find(x=>x.id===id); trackInterest(p,3);
   if(isProductOutOfStock(p)){ showToast('ສິນຄ້ານີ້ໝົດແລ້ວ'); return; }
   const existing = STATE.cart.find(i=>i.product_id===id && !i.variant_id);
   if(existing && existing.qty >= productStock(p)){ showToast(`ມີສິນຄ້າຄົງເຫຼືອພຽງ ${productStock(p)} ຊິ້ນ — ທ່ານມີໃນກະຕ່າຄົບແລ້ວ`); return; }
@@ -2152,6 +2337,7 @@ function buildCartLine(p, qty, variant){
 }
 function addToCart(id, qty, variant){
   const p = STATE.products.find(x=>x.id===id); if(!p) return;
+  trackInterest(p,2);
   const variantId = variant ? variant.id : null;
   const cap = variantStock(p, variant);
   // Same product with a different variant is a separate cart line (can't merge qty across variants).
@@ -2262,7 +2448,7 @@ function emptyCartSuggestionsHtml(){
       <div class="imgwrap">
         ${p.is_featured?'<div class="badge-featured stamp">ຂາຍດີ</div>':''}
         ${couponFlagHtml(p.id)}
-        <img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy">
+        <img src="${(p.images&&p.images[0])||'https://placehold.co/300x300/F1DFAE/7A1E2B?text=KhaiDee'}" loading="lazy" decoding="async">
       </div>
       <div class="body">
         <div class="name">${nameFor(p)}</div>

@@ -424,8 +424,27 @@ async function sbRPC(fn, body){
   if(!r.ok){ throw new Error((data&&(data.message||data.hint))||'error'); }
   return data;
 }
+// Shrinks big phone photos before upload (1.5-4 MB originals made the shop slow) and tells the
+// CDN/browser to keep every uploaded file for a year (names are unique, so it never goes stale).
+async function kdPrepImage(file){
+  try{
+    if(!file || !/^image\/(jpeg|png|webp)$/i.test(file.type||'') || file.size < 350*1024) return file;
+    const url = URL.createObjectURL(file);
+    const im = await new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=rej; i.src=url; });
+    const k = Math.min(1, 1400/Math.max(im.naturalWidth, im.naturalHeight));
+    if(k===1 && file.size < 1200*1024){ URL.revokeObjectURL(url); return file; }
+    const c = document.createElement('canvas'); c.width=Math.round(im.naturalWidth*k); c.height=Math.round(im.naturalHeight*k);
+    const ctx = c.getContext('2d'); const keepPng = /png/i.test(file.type);
+    if(!keepPng){ ctx.fillStyle='#fff'; ctx.fillRect(0,0,c.width,c.height); }
+    ctx.drawImage(im,0,0,c.width,c.height); URL.revokeObjectURL(url);
+    const out = await new Promise(r=>c.toBlob(r, keepPng?'image/png':'image/jpeg', 0.82));
+    return (out && out.size < file.size) ? out : file;
+  }catch(e){ return file; }
+}
 async function sbUpload(bucket, path, file){
-  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`,{method:'POST', headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY}, body:file});
+  const body = await kdPrepImage(file);
+  const r = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`,{method:'POST',
+    headers:{'apikey':SUPABASE_ANON_KEY,'Authorization':'Bearer '+SUPABASE_ANON_KEY,'cache-control':'max-age=31536000'}, body});
   if(!r.ok) throw new Error(await r.text());
   return `${SUPABASE_URL}/storage/v1/object/public/${bucket}/${path}`;
 }
